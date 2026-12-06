@@ -1,4 +1,4 @@
-# Till Counter
+# Burger Me Fresh Cafe — Till Counter
 
 A one-page coin till counter (Australian coins: $2, $1, 50c, 20c, 10c, 5c).
 
