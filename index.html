@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Till Counter</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm, quick, counter-side tool — no fuss.
+   IDEA: the cash-up slip you fill in at close, with the drawer's coins as rows.
+   PICTURE: the live total, big, on a deep green slip header; each row tinted like the real note.
+   COLOUR and TYPE: deep green #00463c, white, lime-white #e6f5c8, coral #ff6f59 for short. Inter Tight + Inter.
+   LAYOUT: title + result header, then two columns (notes | coins), stacking under 760px. */
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f2,#0c1412);--card:light-dark(#fff,#15201d);--ink:light-dark(#10201c,#e8efe9);--mute:light-dark(#5c6b66,#9fb0aa);--line:light-dark(#dfe5e0,#26332f);--deep:#00463c;--lime:#e6f5c8;--coral:#ff6f59;--ok:light-dark(#0b7a4b,#7ddc9e)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"Inter Tight",Inter,sans-serif}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid #8fd16a;outline-offset:2px}
+.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--deep);color:#fff;padding:clamp(20px,3.5vw,40px) max(5vw,16px) clamp(22px,3vw,34px)}
+.wrap{max-width:1180px;margin:0 auto}
+.top h1{font-size:clamp(26px,3.4vw,36px);line-height:1.05;margin:0 0 4px}
+.dbar{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;margin-bottom:6px}
+.dbar h1{margin:0}
+.dpick{display:flex;gap:6px;align-items:center}
+.dpick button,.dpick input,.loadrow button{min-height:44px;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:rgba(255,255,255,.1);color:#fff;font-size:16px;padding:0 12px;cursor:pointer}
+.dpick button[aria-label]{width:44px;font-size:22px;padding:0}
+.dpick input{color-scheme:dark}
+.vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.loadrow{background:var(--lime);color:#10201c;border-radius:10px;padding:8px 12px;margin:0 0 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.loadrow[hidden]{display:none}
+.loadrow button{background:var(--deep);border-color:var(--deep)}
+.top p{margin:0 0 18px;color:var(--lime);font-size:15px}
+.res{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(3,minmax(0,1fr));gap:14px;align-items:end}
+.res .main .big{font-size:clamp(44px,7vw,76px);line-height:1;font-weight:700;letter-spacing:-.02em}
+.lab{font-size:13px;color:var(--lime);opacity:.9}
+.tile{background:rgba(255,255,255,.08);border-radius:12px;padding:12px 14px}
+.tile .v{font-family:"Inter Tight",sans-serif;font-size:clamp(22px,2.6vw,28px);font-weight:700;line-height:1.15}
+.tile input{width:100%;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:6px 8px;font-size:16px;color:#fff;margin-top:4px}
+.short{color:var(--coral)}.over{color:#b8f08c}
+@media(max-width:760px){.res{grid-template-columns:repeat(2,minmax(0,1fr))}.res .main{grid-column:1/-1}}
+</style>
+<header class="top"><div class="wrap">
+  <div class="dbar">
+    <h1>Till counter</h1>
+    <div class="dpick">
+      <button type="button" id="dPrev" aria-label="Previous day">‹</button>
+      <label for="day" class="vh">Date</label><input id="day" type="date">
+      <button type="button" id="dNext" aria-label="Next day">›</button>
+      <button type="button" id="dToday">Today</button>
+    </div>
+  </div>
+  <div id="loadRow" class="loadrow" hidden><span id="loadTxt"></span> <button type="button" id="dLoad">Open saved count</button></div>
+  <p>Type how many of each coin are in the drawer. Everything adds up as you go.</p>
+  <div class="res">
+    <div class="main"><div class="lab">Total in till</div><div class="big num" id="total">$0.00</div></div>
+    <div class="tile"><label class="lab" for="float">Float to leave in</label><input id="float" type="number" inputmode="decimal" min="0" step="0.05" value="0"></div>
+    <div class="tile"><div class="lab">To bank</div><div class="v num" id="bank">$0.00</div><div class="addnote num" id="addNote"></div></div>
+    <div class="tile"><label class="lab" for="expect">Expected (from register)</label><input id="expect" type="number" inputmode="decimal" min="0" step="0.05" placeholder="optional"><div class="lab num" id="diff" style="margin-top:4px">&nbsp;</div></div>
+  </div>
+</div></header>
+
+<style>
+main{padding:clamp(18px,3vw,36px) max(5vw,16px)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr);gap:22px;max-width:720px}
+@media(max-width:760px){.cols{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px 16px 10px}
+.card h2{font-size:18px;margin:12px 0 4px;display:flex;justify-content:space-between}
+.card h2 span{font-family:Inter,sans-serif;font-weight:600;color:var(--mute);font-size:15px}
+.row{display:grid;grid-template-columns:62px minmax(0,1fr) auto 96px;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.row:first-of-type{border-top:0}
+.chip{height:36px;border-radius:7px;display:grid;place-items:center;font-weight:700;font-size:14px;color:#1a1a1a}
+.coin{width:40px;height:40px;border-radius:50%;margin-inline:auto;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.name{font-size:15px;color:var(--mute)}
+.step{display:flex;align-items:center;gap:4px}
+.step button{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:transparent;font-size:22px;line-height:1;cursor:pointer}
+.step button:active{background:var(--line)}
+.step input{width:64px;height:44px;text-align:center;font-size:17px;border:1px solid var(--line);border-radius:10px;background:var(--bg);-moz-appearance:textfield}
+.step input::-webkit-inner-spin-button{display:none}
+.amt{text-align:right;font-weight:600}
+@media(max-width:420px){.row{grid-template-columns:48px minmax(0,1fr) 82px;}.name{display:none}.step{grid-column:2}.step input{width:100%;flex:1}}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px;align-items:center}
+.btn{min-height:44px;padding:0 18px;border-radius:10px;border:1px solid var(--line);background:var(--card);font-weight:600;cursor:pointer}
+.btn.pri{background:var(--deep);color:#fff;border-color:var(--deep)}
+#msg{color:var(--ok);font-size:14px}
+.undo{display:none}
+</style>
+<main><div class="wrap">
+  <div class="cols">
+    <section class="card"><h2>Coins <span class="num" id="coinsT">$0.00</span></h2><div id="coins"></div>
+      <button type="button" class="btn topbtn" id="topBtn" aria-expanded="false">Ran out of coins? Add from safe</button>
+      <div id="topPanel" class="topp" hidden>
+        <p class="sub" id="ldHint"></p><p class="sub">Type how many coins you put in, use <b>+</b> and <b>−</b>, or tap <b>+1 roll</b> for a whole roll. Coins you add aren't counted as takings.</p>
+        <div id="rolls"></div>
+        <div class="toptot"><span>Coins added</span><b class="num" id="addT">$0.00</b></div>
+      </div></section>
+  </div>
+  <div class="bar">
+    <button class="btn pri" id="save">Save this day</button>
+    <button class="btn" id="copy">Copy summary</button>
+    <button class="btn" id="reset">Clear counts</button>
+    <button class="btn undo" id="undo">Undo clear</button>
+    <span id="msg" role="status"></span>
+  </div>
+</div></main>
+
+<style>
+.cmp{padding:0 max(5vw,16px) clamp(28px,4vw,56px)}
+.cmp .card{padding:6px 16px 16px}
+.chead{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin:12px 0 8px}
+.chead h2{margin:0;font-size:20px}
+.chead select{min-height:44px;font-size:16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 10px}
+.delta{font-family:"Inter Tight",sans-serif;font-size:clamp(28px,4vw,40px);font-weight:700;line-height:1.1;margin:4px 0 2px}
+.sub{color:var(--mute);font-size:14px;margin:0 0 12px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{padding:8px 6px;border-top:1px solid var(--line);text-align:right}
+th{font-weight:600;color:var(--mute);font-size:13px;border-top:0}
+th:first-child,td:first-child{text-align:left}
+tr.tot td{font-weight:700;border-top:2px solid var(--ink)}
+.up{color:var(--ok)}.dn{color:var(--coral)}
+.hist{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.hist button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:4px 12px;cursor:pointer;text-align:left;font-size:13px;line-height:1.3}
+.hist button b{display:block;font-size:15px}
+.hist button[aria-pressed=true]{border-color:var(--deep);box-shadow:inset 0 0 0 1px var(--deep)}
+.dl{font-size:14px;color:var(--mute)}
+.topbtn{width:100%;margin-top:10px;border-style:dashed}
+.topp{border-top:1px solid var(--line);margin-top:12px;padding-top:4px}
+.topp[hidden]{display:none}
+.ai{width:64px;height:44px;text-align:center;font-size:17px;border:1px solid var(--line);border-radius:10px;background:var(--bg);-moz-appearance:textfield}
+.ai::-webkit-inner-spin-button{display:none}
+@media(max-width:480px){.rrow{grid-template-columns:minmax(0,1fr) auto}.rrow .rb{grid-column:1/-1;order:3}}
+.rrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;padding:6px 0}
+.rrow .rl{font-size:15px}.rrow .rl small{display:block;color:var(--mute);font-size:13px}
+.rrow .rc{min-width:72px;text-align:right;font-weight:600}
+.rrow button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:0 12px;cursor:pointer;font-weight:600}
+.rrow .rb{display:flex;gap:4px}
+.toptot{display:flex;justify-content:space-between;border-top:2px solid var(--ink);padding-top:8px;margin-top:6px;font-weight:700}
+.addnote{font-size:13px;color:var(--lime);margin-top:2px}
+.empty{color:var(--mute);padding:10px 0}
+</style>
+<section class="cmp"><div class="wrap"><div class="card">
+  <div class="chead"><h2>Compared with last day</h2>
+    <label class="dl">Compare with <select id="vs"></select></label></div>
+  <div id="cmpBody"><p class="empty">Loading saved days…</p></div>
+  <div class="hist" id="hist"></div>
+  <p class="sub" id="where" style="margin-top:10px"></p>
+</div></div></section>
+
+<style>
+.lastd{padding:0 max(5vw,16px) clamp(32px,5vw,64px)}
+.lastd .card{padding:6px 16px 16px;max-width:720px}
+.lastd h2{font-size:20px;margin:12px 0 2px}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:12px 0 4px}
+.kv div{background:var(--bg);border-radius:10px;padding:10px 12px}
+.kv span{display:block;font-size:13px;color:var(--mute)}
+.kv b{font-family:"Inter Tight",sans-serif;font-size:20px}
+</style>
+<section class="lastd"><div class="wrap"><div class="card">
+  <h2 id="ldTitle">Last day</h2>
+  <div id="ldBody"><p class="empty">No earlier day saved yet.</p></div>
+</div></div></section>
+
+<script>
+{
+const D=[
+ {k:'c200',v:2,l:'$2',t:'coin',c:'#d8b24a',r:25},
+ {k:'c100',v:1,l:'$1',t:'coin',c:'#e2c25d',r:20},
+ {k:'c50',v:.5,l:'50c',t:'coin',c:'#c9ced2',r:20},
+ {k:'c20',v:.2,l:'20c',t:'coin',c:'#c9ced2',r:20},
+ {k:'c10',v:.1,l:'10c',t:'coin',c:'#c9ced2',r:40},
+ {k:'c5',v:.05,l:'5c',t:'coin',c:'#c9ced2',r:40}
+];
+const $=id=>document.getElementById(id);
+const fmt=c=>(c<0?'-':'')+'$'+(Math.abs(c)/100).toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2});
+const KEY='till-counter-v1';
+let st={};try{st=JSON.parse(localStorage.getItem(KEY))||{}}catch(e){}
+let counts=st.counts||{};let last=null;let added=st.added||{};
+const rollC=d=>d.r*Math.round(d.v*100);
+const addSum=a=>D.reduce((s,d)=>s+(parseInt(a&&a[d.k])>0?parseInt(a[d.k]):0)*Math.round(d.v*100),0);
+if(!st.addedV2)added={}; // old saves counted rolls
+if(st.float!=null)$('float').value=st.float;
+if(st.expect)$('expect').value=st.expect;
+
+const row=d=>`<div class="row">
+  ${d.t==='note'?`<div class="chip" style="background:${d.c}">${d.l}</div>`:`<div class="coin" style="background:radial-gradient(circle at 35% 30%,#fff8 0,${d.c} 55%)" aria-hidden="true"></div>`}
+  <div class="name">${d.t==='note'?d.l+' notes':d.l+' coins'}</div>
+  <div class="step"><button type="button" data-k="${d.k}" data-d="-1" aria-label="One less ${d.l}">−</button><input id="${d.k}" type="number" inputmode="numeric" min="0" step="1" placeholder="0" aria-label="Number of ${d.l}"><button type="button" data-k="${d.k}" data-d="1" aria-label="One more ${d.l}">+</button></div>
+  <div class="amt num" id="${d.k}-a">$0.00</div></div>`;
+$('coins').innerHTML=D.filter(d=>d.t==='coin').map(row).join('');
+D.forEach(d=>{if(counts[d.k])$(d.k).value=counts[d.k]});
+$('rolls').innerHTML=D.map(d=>`<div class="rrow"><div class="rl">${d.l}<small>Roll: ${d.r} coins · ${fmt(rollC(d))}</small></div>
+  <div class="rb"><button type="button" data-r="${d.k}" data-d="-1" aria-label="One less ${d.l} added">−</button><input class="ai" id="a-${d.k}" type="number" inputmode="numeric" min="0" step="1" placeholder="0" aria-label="${d.l} coins added"><button type="button" data-r="${d.k}" data-d="1" aria-label="One more ${d.l} added">+</button><button type="button" data-r="${d.k}" data-d="${d.r}">+1 roll</button></div>
+  <div class="rc num" id="r-${d.k}"></div></div>`).join('');
+function paintRolls(){D.forEach(d=>{const n=added[d.k]||0;const i=$('a-'+d.k);if(document.activeElement!==i)i.value=n||'';$('r-'+d.k).textContent=fmt(n*Math.round(d.v*100))});$('addT').textContent=fmt(addSum(added))}
+document.addEventListener('input',e=>{const i=e.target.closest('input.ai');if(!i)return;const k=i.id.slice(2),o=added[k]||0;added[k]=Math.max(0,parseInt(i.value)||0);pushLast(k,added[k]-o);paintRolls();calc();renderCmp()},true);
+$('topBtn').onclick=()=>{const p=$('topPanel');p.hidden=!p.hidden;$('topBtn').setAttribute('aria-expanded',String(!p.hidden))};
+if(addSum(added)){$('topPanel').hidden=false;$('topBtn').setAttribute('aria-expanded','true')}
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-r]');if(!b)return;
+  const k=b.dataset.r,o=added[k]||0;added[k]=Math.max(0,o+ +b.dataset.d);pushLast(k,added[k]-o);paintRolls();calc();renderCmp()});
+
+const cents=v=>Math.round((parseFloat(v)||0)*100);
+function calc(){
+  let tot=0,nt=0,ct=0;
+  D.forEach(d=>{const n=Math.max(0,parseInt($(d.k).value)||0);counts[d.k]=n;const a=n*Math.round(d.v*100);
+    $(d.k+'-a').textContent=fmt(a);tot+=a;d.t==='note'?nt+=a:ct+=a});
+  $('total').textContent=fmt(tot);$('coinsT').textContent=fmt(ct);
+  const fl=cents($('float').value);const ad=addSum(added);
+  $('bank').textContent=fmt(Math.max(0,tot-fl-ad));
+  $('addNote').textContent=ad?'After '+fmt(ad)+' of coins added':'';
+  const ex=$('expect').value;const df=$('diff');
+  if(ex===''){df.textContent=' ';df.className='lab num'}
+  else{const x=tot-fl-ad-cents(ex);df.textContent=x===0?'Balanced':x>0?'Over by '+fmt(x):'Short by '+fmt(-x);df.className='num '+(x<0?'short':x>0?'over':'')}
+  try{localStorage.setItem(KEY,JSON.stringify({counts,added,addedV2:1,float:$('float').value,expect:$('expect').value}))}catch(e){}
+  return {tot,nt,ct,fl,ad};
+}
+document.addEventListener('input',e=>{if(e.target.matches('input'))calc()});
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;
+  const i=$(b.dataset.k);i.value=Math.max(0,(parseInt(i.value)||0)+ +b.dataset.d)||'';calc()});
+
+$('reset').onclick=()=>{last={...counts,__a:{...added}};added={};paintRolls();D.forEach(d=>$(d.k).value='');calc();$('undo').style.display='inline-block';$('msg').textContent='Counts cleared.'};
+$('undo').onclick=()=>{if(!last)return;if(last.__a){added=last.__a;paintRolls()}D.forEach(d=>$(d.k).value=last[d.k]||'');last=null;calc();$('undo').style.display='none';$('msg').textContent='Restored.'};
+$('copy').onclick=async()=>{
+  const r=calc();const now=new Date();
+  const lines=['Till count – '+now.toLocaleString('en-AU',{dateStyle:'medium',timeStyle:'short'})];
+  D.forEach(d=>{if(counts[d.k])lines.push(`${d.l} × ${counts[d.k]} = ${fmt(counts[d.k]*Math.round(d.v*100))}`)});
+  lines.push('','Total: '+fmt(r.tot),'Float: '+fmt(r.fl));
+  if(r.ad)lines.push('Coins added from safe: '+fmt(r.ad));
+  lines.push('To bank: '+fmt(Math.max(0,r.tot-r.fl-r.ad)));
+  if($('expect').value!=='')lines.push('Expected: '+fmt(cents($('expect').value)),$('diff').textContent);
+  try{await navigator.clipboard.writeText(lines.join('\n'));$('msg').textContent='Summary copied.'}
+  catch(e){$('msg').textContent='Copy was blocked by the browser.'}
+};
+
+/* ---- Day history & comparison ---- */
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const todayStr=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const okDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s);
+const nice=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d).toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'})};
+$('day').value=todayStr();
+let days=[];let vsPick='';let db=null;const HKEY='till-counter-history';
+
+function clean(raw){ // shared data is untrusted: keep only what we expect
+  if(!raw||!okDate(raw.date))return null;
+  const c={};D.forEach(d=>{const n=parseInt(raw.counts&&raw.counts[d.k]);c[d.k]=n>0?n:0});
+  const a={};D.forEach(d=>{const n=parseInt(raw.added&&raw.added[d.k]);a[d.k]=n>0?n:0});
+  return {date:raw.date,counts:c,added:a,float:Number(raw.float)||0,expect:raw.expect===''||raw.expect==null?null:Number(raw.expect)};
+}
+const sumOf=c=>D.reduce((s,d)=>s+(c[d.k]||0)*Math.round(d.v*100),0);
+const sign=c=>c===0?'no change':(c>0?'+':'−')+fmt(Math.abs(c)).replace('-','');
+const cls=c=>c>0?'up':c<0?'dn':'';
+
+function renderCmp(){renderCmp0();renderLast();const ld=lastDay();$('ldHint').textContent=ld?'Coins you add here are also added to '+nice(ld.date)+'’s saved count.':'Save a day first — coins you add will then also go onto the last saved day’s count.'}
+function renderCmp0(){
+  const cur=$('day').value||todayStr();
+  const older=days.filter(x=>x.date<cur);
+  const opts=days.filter(x=>x.date!==cur);
+  if(!opts.find(x=>x.date===vsPick))vsPick=(older[0]||opts[0]||{}).date||'';
+  $('vs').innerHTML=opts.length?opts.map(x=>`<option value="${esc(x.date)}"${x.date===vsPick?' selected':''}>${esc(nice(x.date))}</option>`).join(''):'<option value="">No saved days yet</option>';
+  $('hist').innerHTML=days.slice(0,14).map(x=>`<button type="button" data-date="${esc(x.date)}" aria-pressed="${x.date===vsPick}"><b class="num">${esc(fmt(sumOf(x.counts)))}</b>${esc(nice(x.date))}${x.date===cur?' · this day':''}</button>`).join('');
+  const prev=days.find(x=>x.date===vsPick);
+  if(!prev){$('cmpBody').innerHTML='<p class="empty">No other day saved yet. Press <b>Save this day</b> at each close and the change from the day before will show here.</p>';return}
+  const nowC={...counts};const tN=sumOf(nowC),tP=sumOf(prev.counts);
+  const fl=cents($('float').value);const bN=Math.max(0,tN-fl-addSum(added)),bP=Math.max(0,tP-Math.round(prev.float*100)-addSum(prev.added));
+  const rows=D.map(d=>{const a=prev.counts[d.k]||0,b=nowC[d.k]||0;if(!a&&!b)return'';const dc=(b-a)*Math.round(d.v*100);
+    return `<tr><td>${d.l}</td><td class="num">${a}</td><td class="num">${b}</td><td class="num ${cls(dc)}">${esc(sign(dc))}</td></tr>`}).join('');
+  $('cmpBody').innerHTML=`<div class="delta num ${cls(tN-tP)}">${esc(sign(tN-tP))}</div>
+   <p class="sub">${esc(nice(cur))}: ${esc(fmt(tN))} in the till, against ${esc(fmt(tP))} on ${esc(nice(prev.date))}. To bank ${esc(fmt(bN))} vs ${esc(fmt(bP))}.</p>
+   <div class="scroll"><table><thead><tr><th>Coin</th><th>${esc(nice(prev.date))}</th><th>${esc(nice(cur))}</th><th>Change</th></tr></thead>
+   <tbody>${rows||'<tr><td colspan="4" class="empty">Both days are empty.</td></tr>'}
+   <tr class="tot"><td>Total</td><td class="num">${esc(fmt(tP))}</td><td class="num">${esc(fmt(tN))}</td><td class="num ${cls(tN-tP)}">${esc(sign(tN-tP))}</td></tr>
+   <tr><td>To bank</td><td class="num">${esc(fmt(bP))}</td><td class="num">${esc(fmt(bN))}</td><td class="num ${cls(bN-bP)}">${esc(sign(bN-bP))}</td></tr></tbody></table></div>`;
+}
+function renderLast(){
+  const x=days.find(d=>d.date===vsPick);
+  if(!x){$('ldTitle').textContent='Last day';$('ldBody').innerHTML='<p class="empty">No earlier day saved yet. Once you save a day, its full count shows here.</p>';return}
+  const t=sumOf(x.counts),f=Math.round(x.float*100),ad=addSum(x.added),b=Math.max(0,t-f-ad);
+  let bal='';if(x.expect!=null){const df=t-f-ad-Math.round(x.expect*100);bal=`<div><span>Expected</span><b class="num">${esc(fmt(Math.round(x.expect*100)))}</b></div><div><span>Result</span><b class="num ${df<0?'dn':df>0?'up':''}">${esc(df===0?'Balanced':df>0?'Over '+fmt(df):'Short '+fmt(-df))}</b></div>`}
+  $('ldTitle').textContent='Last day: '+nice(x.date);
+  const rows=D.map(d=>{const n=x.counts[d.k]||0;return `<tr><td>${d.l}</td><td class="num">${n}</td><td class="num">${esc(fmt(n*Math.round(d.v*100)))}</td></tr>`}).join('');
+  $('ldBody').innerHTML=`<div class="kv"><div><span>Total in till</span><b class="num">${esc(fmt(t))}</b></div><div><span>Float</span><b class="num">${esc(fmt(f))}</b></div>${ad?`<div><span>Coins added</span><b class="num">${esc(fmt(ad))}</b></div>`:''}<div><span>To bank</span><b class="num">${esc(fmt(b))}</b></div>${bal}</div>
+   <div class="scroll"><table><thead><tr><th>Coin</th><th>Count</th><th>Amount</th></tr></thead><tbody>${rows}
+   <tr class="tot"><td>Total</td><td class="num">${D.reduce((a,d)=>a+(x.counts[d.k]||0),0)}</td><td class="num">${esc(fmt(t))}</td></tr></tbody></table></div>`;
+}
+function setDays(list){days=list.map(clean).filter(Boolean).sort((a,b)=>a.date<b.date?1:-1);renderCmp();checkLoad()}
+function localDays(){try{return JSON.parse(localStorage.getItem(HKEY))||[]}catch(e){return[]}}
+
+$('vs').onchange=e=>{vsPick=e.target.value;renderCmp()};
+$('hist').onclick=e=>{const b=e.target.closest('button[data-date]');if(b){vsPick=b.dataset.date;renderCmp()}};
+function shift(n){const v=okDate($('day').value)?$('day').value:todayStr();const [y,m,d]=v.split('-').map(Number);const t=new Date(y,m-1,d+n);$('day').value=t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(t.getDate());dayChanged()}
+function checkLoad(){const v=$('day').value;const x=days.find(d=>d.date===v);const r=$('loadRow');
+  if(!x){r.hidden=true;return}
+  const same=D.every(d=>(x.counts[d.k]||0)===(counts[d.k]||0));
+  r.hidden=same;$('loadTxt').textContent=nice(v)+' already has a saved count of '+fmt(sumOf(x.counts))+'.'}
+function dayChanged(){renderCmp();checkLoad()}
+$('day').onchange=dayChanged;
+$('dPrev').onclick=()=>shift(-1);$('dNext').onclick=()=>shift(1);
+$('dToday').onclick=()=>{$('day').value=todayStr();dayChanged()};
+$('dLoad').onclick=()=>{const x=days.find(d=>d.date===$('day').value);if(!x)return;
+  last={...counts,__a:{...added}};D.forEach(d=>$(d.k).value=x.counts[d.k]||'');added={...x.added};paintRolls();$('float').value=x.float||0;$('expect').value=x.expect==null?'':x.expect;
+  calc();dayChanged();$('undo').style.display='inline-block';$('msg').textContent='Opened '+nice(x.date)+'.'};
+document.addEventListener('input',()=>{renderCmp();checkLoad()});
+document.addEventListener('click',e=>{if(e.target.closest('button[data-k]'))renderCmp()});
+
+/* Coins added from the safe also go onto the last saved day's count */
+let pend={},pendDate='',pendT=null;
+function lastDay(){const cur=$('day').value||todayStr();return days.find(x=>x.date<cur)}
+function pushLast(k,delta){
+  if(!delta)return;const ld=lastDay();
+  if(!ld){$('msg').textContent='No earlier day saved, so there was no last-day count to update.';return}
+  if(pendDate&&pendDate!==ld.date)flushLast();
+  pendDate=ld.date;pend[k]=(pend[k]||0)+delta;
+  // show it straight away
+  ld.counts[k]=Math.max(0,(ld.counts[k]||0)+delta);renderCmp();
+  clearTimeout(pendT);pendT=setTimeout(flushLast,700);
+}
+let flushing=Promise.resolve();
+function flushLast(){
+  clearTimeout(pendT);const date=pendDate;if(!date)return;pend={};pendDate='';
+  const ld=days.find(x=>x.date===date);if(!ld)return;const nc={...ld.counts};
+  flushing=flushing.then(async()=>{
+    try{
+      if(db){await db.collection('days').doc(date).update({counts:nc})}
+      else{const l=localDays().map(x=>x.date===date?{...x,counts:nc}:x);localStorage.setItem(HKEY,JSON.stringify(l))}
+      $('msg').textContent='Updated '+nice(date)+'’s coin count.';
+    }catch(e){$('msg').textContent='Could not update '+nice(date)+'’s count. Try again.'}
+  });
+}
+let saving=false;
+$('save').onclick=async()=>{
+  if(saving)return;const date=$('day').value;if(!okDate(date)){$('msg').textContent='Pick a date first.';return}
+  calc();const body={date,counts:{...counts},added:{...added},float:$('float').value===''?0:Number($('float').value),expect:$('expect').value===''?null:Number($('expect').value),savedAt:new Date().toISOString()};
+  saving=true;$('msg').textContent='Saving…';
+  try{
+    if(db){await db.collection('days').doc(date).set(body)}
+    else{const l=localDays().filter(x=>x.date!==date);l.push(body);localStorage.setItem(HKEY,JSON.stringify(l));setDays(l)}
+    $('msg').textContent='Saved '+nice(date)+'.';checkLoad();
+  }catch(e){$('msg').textContent=e&&e.code==='quota_exceeded'?'Storage is full — older days need deleting.':'Could not save. Try again.'}
+  saving=false;
+};
+
+paintRolls();calc();
+setDays(localDays());
+(async()=>{
+  try{db=await window.claude?.use?.('db')}catch(e){db=null}
+  if(!db){$('where').textContent='Saved days are kept in this browser only.';if(!days.length)renderCmp();return}
+  $('where').textContent='Saved days are kept with this page, so they show on any device you open it on.';
+  const t=setTimeout(()=>{$('where').textContent='Saved days can’t be reached yet — showing what this browser has.'},10000);
+  db.collection('days').orderBy('date','desc').limit(120).onSnapshot(s=>{
+    if(!s.metadata.fromCache){clearTimeout(t);$('where').textContent='Saved days are kept with this page, so they show on any device you open it on.'}
+    setDays(s.docs.map(d=>d.data()));
+  },()=>{clearTimeout(t);db=null;$('where').textContent='Saved days are kept in this browser only.';setDays(localDays())});
+})();
+}
+</script>
+</body>
+</html>
